@@ -9,46 +9,46 @@ const PORT = 9222;
  * @param title Optional title to filter the workbench targets.
  */
 export async function connectToWorkbench(title?: string): Promise<CDPClient> {
-  const client = new CDPClient();
-  const targets = await CDPClient.discoverTargets(PORT);
+    const client = new CDPClient();
+    const targets = await CDPClient.discoverTargets(PORT);
 
-  // Strict title match if provided
-  let target = targets.find((t: CDPTarget) => {
-    const isWorkbench = t.url.includes("workbench.html") && t.type === "page";
-    if (!isWorkbench) return false;
-    if (title) {
-      // Exact match to avoid catching dev windows like "autoantigravity - Antigravity"
-      return t.title === title;
+    // Strict title match if provided
+    let target = targets.find((t: CDPTarget) => {
+        const isWorkbench = t.url.includes("workbench.html") && t.type === "page";
+        if (!isWorkbench) return false;
+        if (title) {
+            // Exact match to avoid catching dev windows like "autoantigravity - Antigravity"
+            return t.title === title;
+        }
+        return true;
+    });
+
+    // Default fallback: look for EXACT "Antigravity" first, then any workbench
+    if (!target && !title) {
+        target =
+            targets.find(
+                (t) =>
+                    t.url.includes("workbench.html") &&
+                    t.type === "page" &&
+                    t.title === "Antigravity",
+            ) ||
+            targets.find(
+                (t) => t.url.includes("workbench.html") && t.type === "page",
+            );
     }
-    return true;
-  });
 
-  // Default fallback: look for EXACT "Antigravity" first, then any workbench
-  if (!target && !title) {
-    target =
-      targets.find(
-        (t) =>
-          t.url.includes("workbench.html") &&
-          t.type === "page" &&
-          t.title === "Antigravity",
-      ) ||
-      targets.find(
-        (t) => t.url.includes("workbench.html") && t.type === "page",
-      );
-  }
+    if (!target) {
+        throw new Error(
+            title
+                ? `Workbench target with exact title "${title}" not found.`
+                : "Workbench target not found.",
+        );
+    }
 
-  if (!target) {
-    throw new Error(
-      title
-        ? `Workbench target with exact title "${title}" not found.`
-        : "Workbench target not found.",
-    );
-  }
-
-  await client.connect(target.webSocketDebuggerUrl);
-  // Store the target ID for surgical closing later
-  (client as any)._targetId = target.id;
-  return client;
+    await client.connect(target.webSocketDebuggerUrl);
+    // Store the target ID for surgical closing later
+    (client as any)._targetId = target.id;
+    return client;
 }
 
 /**
@@ -57,42 +57,42 @@ export async function connectToWorkbench(title?: string): Promise<CDPClient> {
  * Returns the title of the new target, or throws if it times out.
  */
 export async function newWindow(
-  client: CDPClient,
-  waitMs = 10_000,
+    client: CDPClient,
+    waitMs = 10_000,
 ): Promise<string> {
-  // Snapshot the current set of workbench page IDs before opening
-  const beforeTargets = await CDPClient.discoverTargets(PORT);
-  const beforeIds = new Set(
-    beforeTargets
-      .filter((t) => t.url.includes("workbench.html") && t.type === "page")
-      .map((t) => t.id),
-  );
-
-  // Windows/Linux: Ctrl+Shift+N, macOS: Cmd+Shift+N
-  const shortcut = getNewWindowShortcut();
-  await client.dispatchKeyEvent("keyDown", shortcut);
-  await client.dispatchKeyEvent("keyUp", shortcut);
-
-  // Poll until a new workbench page target appears
-  const deadline = Date.now() + waitMs;
-  while (Date.now() < deadline) {
-    await sleep(500);
-    const afterTargets = await CDPClient.discoverTargets(PORT);
-    const newTarget = afterTargets.find(
-      (t) =>
-        t.url.includes("workbench.html") &&
-        t.type === "page" &&
-        !beforeIds.has(t.id),
+    // Snapshot the current set of workbench page IDs before opening
+    const beforeTargets = await CDPClient.discoverTargets(PORT);
+    const beforeIds = new Set(
+        beforeTargets
+            .filter((t) => t.url.includes("workbench.html") && t.type === "page")
+            .map((t) => t.id),
     );
-    if (newTarget) {
-      // Wait a bit longer for the window to finish loading and get the final title
-      await sleep(3000);
-      const finalTargets = await CDPClient.discoverTargets(PORT);
-      const finalTarget = finalTargets.find((t) => t.id === newTarget.id);
-      return finalTarget?.title || newTarget.title || newTarget.id;
+
+    // Windows/Linux: Ctrl+Shift+N, macOS: Cmd+Shift+N
+    const shortcut = getNewWindowShortcut();
+    await client.dispatchKeyEvent("keyDown", shortcut);
+    await client.dispatchKeyEvent("keyUp", shortcut);
+
+    // Poll until a new workbench page target appears
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+        await sleep(500);
+        const afterTargets = await CDPClient.discoverTargets(PORT);
+        const newTarget = afterTargets.find(
+            (t) =>
+                t.url.includes("workbench.html") &&
+                t.type === "page" &&
+                !beforeIds.has(t.id),
+        );
+        if (newTarget) {
+            // Wait a bit longer for the window to finish loading and get the final title
+            await sleep(3000);
+            const finalTargets = await CDPClient.discoverTargets(PORT);
+            const finalTarget = finalTargets.find((t) => t.id === newTarget.id);
+            return finalTarget?.title || newTarget.title || newTarget.id;
+        }
     }
-  }
-  throw new Error("newWindow timed out waiting for new workbench target");
+    throw new Error("newWindow timed out waiting for new workbench target");
 }
 
 /**
@@ -100,7 +100,7 @@ export async function newWindow(
  * by clicking the + (lucide-plus) button in the chat panel.
  */
 export async function newChat(client: CDPClient): Promise<boolean> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (async function() {
             ${BROWSER_HELPERS}
             const docs = getTargetDocs();
@@ -128,23 +128,23 @@ export async function newChat(client: CDPClient): Promise<boolean> {
             return false;
         })()
     `);
-  return result as boolean;
+    return result as boolean;
 }
 
 /**
  * Close the specific Antigravity window/target we are connected to.
  */
 export async function closeWindow(client: CDPClient): Promise<boolean> {
-  const targetId = (client as any)._targetId;
-  if (!targetId) {
-    throw new Error(
-      "Target ID not found on client. connection might not be a workbench.",
-    );
-  }
+    const targetId = (client as any)._targetId;
+    if (!targetId) {
+        throw new Error(
+            "Target ID not found on client. connection might not be a workbench.",
+        );
+    }
 
-  // Use Target.closeTarget for a surgical close of this specific window
-  await client.send("Target.closeTarget", { targetId });
-  return true;
+    // Use Target.closeTarget for a surgical close of this specific window
+    await client.send("Target.closeTarget", { targetId });
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,10 +181,10 @@ const BROWSER_HELPERS = `
  * Switch the model in Antigravity.
  */
 export async function switchModel(
-  client: CDPClient,
-  targetModel: string,
+    client: CDPClient,
+    targetModel: string,
 ): Promise<boolean> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (async function() {
             ${BROWSER_HELPERS}
 
@@ -213,17 +213,17 @@ export async function switchModel(
             return false;
         })()
     `);
-  return result as boolean;
+    return result as boolean;
 }
 
 /**
  * Switch the mode (e.g. "Fast", "Planning") in Antigravity.
  */
 export async function switchMode(
-  client: CDPClient,
-  targetMode: string,
+    client: CDPClient,
+    targetMode: string,
 ): Promise<boolean> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (async function() {
             ${BROWSER_HELPERS}
 
@@ -267,17 +267,17 @@ export async function switchMode(
             return false;
         })()
     `);
-  return result as boolean;
+    return result as boolean;
 }
 
 /**
  * Inject text into the chat input without submitting.
  */
 export async function injectText(
-  client: CDPClient,
-  text: string,
+    client: CDPClient,
+    text: string,
 ): Promise<boolean> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (async function() {
             ${BROWSER_HELPERS}
 
@@ -310,14 +310,14 @@ export async function injectText(
             return false;
         })()
     `);
-  return result as boolean;
+    return result as boolean;
 }
 
 /**
  * Submit the current chat input (click send button or press Enter).
  */
 export async function submitChat(client: CDPClient): Promise<boolean> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (async function() {
             ${BROWSER_HELPERS}
 
@@ -363,7 +363,7 @@ export async function submitChat(client: CDPClient): Promise<boolean> {
             return false;
         })()
     `);
-  return result as boolean;
+    return result as boolean;
 }
 
 /**
@@ -371,17 +371,17 @@ export async function submitChat(client: CDPClient): Promise<boolean> {
  * Polls the DOM until the streaming indicator disappears or content stabilizes.
  */
 export async function waitForResponse(
-  client: CDPClient,
-  timeoutMs = 300_000,
+    client: CDPClient,
+    timeoutMs = 300_000,
 ): Promise<void> {
-  const pollIntervalMs = 2000;
-  const startTime = Date.now();
-  let lastTextLength = -1;
-  let stableCount = 0;
-  const requiredStable = 3; // 3 consecutive stable polls = done
+    const pollIntervalMs = 2000;
+    const startTime = Date.now();
+    let lastTextLength = -1;
+    let stableCount = 0;
+    const requiredStable = 3; // 3 consecutive stable polls = done
 
-  while (Date.now() - startTime < timeoutMs) {
-    const status = (await client.evaluate(`
+    while (Date.now() - startTime < timeoutMs) {
+        const status = (await client.evaluate(`
             (function() {
                 ${BROWSER_HELPERS}
 
@@ -406,25 +406,25 @@ export async function waitForResponse(
             })()
         `)) as { streaming: boolean; textLength: number };
 
-    if (status.streaming) {
-      stableCount = 0;
-      lastTextLength = -1;
-    } else {
-      if (status.textLength === lastTextLength && status.textLength > 0) {
-        stableCount++;
-        if (stableCount >= requiredStable) {
-          return; // Response is complete
+        if (status.streaming) {
+            stableCount = 0;
+            lastTextLength = -1;
+        } else {
+            if (status.textLength === lastTextLength && status.textLength > 0) {
+                stableCount++;
+                if (stableCount >= requiredStable) {
+                    return; // Response is complete
+                }
+            } else {
+                stableCount = 0;
+            }
+            lastTextLength = status.textLength;
         }
-      } else {
-        stableCount = 0;
-      }
-      lastTextLength = status.textLength;
+
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
     }
 
-    await new Promise((r) => setTimeout(r, pollIntervalMs));
-  }
-
-  throw new Error(`waitForResponse timed out after ${timeoutMs}ms`);
+    throw new Error(`waitForResponse timed out after ${timeoutMs}ms`);
 }
 
 /**
@@ -432,7 +432,7 @@ export async function waitForResponse(
  * Returns the text content of the most recent response.
  */
 export async function readLastResponse(client: CDPClient): Promise<string> {
-  const result = await client.evaluate(`
+    const result = await client.evaluate(`
         (function() {
             ${BROWSER_HELPERS}
 
@@ -531,6 +531,7 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
 
             function extractMessageText(el) {
                 const preferred = [
+                    '.leading-relaxed.select-text:not(.opacity-70)',
                     '[data-message-content]',
                     '[class*="markdown"]',
                     '[class*="prose"]',
@@ -581,14 +582,12 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
 
                 // Fallback 1: message-content / markdown / prose blocks even if no assistant class exists.
                 const contentSelectors = [
-                    '.leading-relaxed.select-text',
+                    '.leading-relaxed.select-text:not(.opacity-70)',
                     '[data-message-content]',
                     '[class*="markdown"]',
                     '[class*="prose"]',
                     '.prose',
-                    'article',
-                    'pre',
-                    'p',
+                    'article'
                 ];
                 const contentCandidates = Array.from(
                     new Set(
@@ -647,5 +646,5 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
             return '';
         })()
     `);
-  return result as string;
+    return result as string;
 }

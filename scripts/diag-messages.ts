@@ -31,7 +31,7 @@ async function main() {
                 
                 const docs = getAllDocs(window);
                 const findings = [];
-                const TARGET = "こんにちは、Antigravityです";
+                const TARGET = "一時ファイル";
                 
                 for (const doc of docs) {
                     const all = Array.from(doc.querySelectorAll('*'));
