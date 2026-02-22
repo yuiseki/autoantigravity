@@ -33,19 +33,17 @@ async function main() {
                 const findings = [];
                 
                 for (const doc of docs) {
-                    const all = Array.from(doc.querySelectorAll('div, span, p'));
+                    const all = Array.from(doc.querySelectorAll('div, p, span, article'));
                     all.forEach(el => {
                         const text = (el.innerText || '').trim();
-                        if (text.length > 0 && text.length < 100) {
-                            if (/(complete|completed|done|success|finish|完了|終わりました|generating|thinking|working|running|waiting)/i.test(text)) {
-                                findings.push({
-                                    tagName: el.tagName,
-                                    text: text,
-                                    classes: el.className,
-                                    opacity: window.getComputedStyle(el).opacity,
-                                    display: window.getComputedStyle(el).display
-                                });
-                            }
+                        // Get non-empty text blocks that might be the completion message
+                        if (text.length > 5 && text.length < 500) {
+                            findings.push({
+                                tagName: el.tagName,
+                                text: text.substring(0, 100), // snippet
+                                fullLength: text.length,
+                                classes: el.className,
+                            });
                         }
                     });
                 }
@@ -56,8 +54,8 @@ async function main() {
         if (!fs.existsSync(tmpDir)) {
             fs.mkdirSync(tmpDir, { recursive: true });
         }
-        fs.writeFileSync(path.join(tmpDir, 'diag_complete.json'), JSON.stringify(res, null, 2));
-        console.log("Wrote completion findings to ./tmp/diag_complete.json");
+        fs.writeFileSync(path.join(tmpDir, 'diag_all_text.json'), JSON.stringify(res, null, 2));
+        console.log("Wrote all text findings to ./tmp/diag_all_text.json");
     } catch (err) {
         console.error(err);
     } finally {
