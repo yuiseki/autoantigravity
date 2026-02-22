@@ -6,7 +6,7 @@ async function main() {
     const client = new CDPClient();
     try {
         const targets = await CDPClient.discoverTargets(9222);
-        const target = targets.find(t => t.url.includes("workbench.html") && t.type === "page");
+        const target = targets.find((t: any) => t.url.includes("workbench.html") && t.type === "page");
         if (!target) {
             console.error("Workbench not found");
             return;
@@ -31,20 +31,21 @@ async function main() {
                 
                 const docs = getAllDocs(window);
                 const findings = [];
-                const TARGET = "一時ファイル";
                 
                 for (const doc of docs) {
-                    const all = Array.from(doc.querySelectorAll('*'));
+                    const all = Array.from(doc.querySelectorAll('div, span, p'));
                     all.forEach(el => {
                         const text = (el.innerText || '').trim();
-                        if (text.includes(TARGET)) {
-                            findings.push({
-                                tagName: el.tagName,
-                                text: text.substring(0, 500),
-                                fullLength: text.length,
-                                classes: el.className,
-                                dataAuthor: el.getAttribute('data-message-author-role')
-                            });
+                        if (text.length > 0 && text.length < 100) {
+                            if (/(complete|completed|done|success|finish|完了|終わりました|generating|thinking|working|running|waiting)/i.test(text)) {
+                                findings.push({
+                                    tagName: el.tagName,
+                                    text: text,
+                                    classes: el.className,
+                                    opacity: window.getComputedStyle(el).opacity,
+                                    display: window.getComputedStyle(el).display
+                                });
+                            }
                         }
                     });
                 }
@@ -55,8 +56,8 @@ async function main() {
         if (!fs.existsSync(tmpDir)) {
             fs.mkdirSync(tmpDir, { recursive: true });
         }
-        fs.writeFileSync(path.join(tmpDir, 'diag_output.json'), JSON.stringify(res, null, 2));
-        console.log("Wrote findings to ./tmp/diag_output.json");
+        fs.writeFileSync(path.join(tmpDir, 'diag_complete.json'), JSON.stringify(res, null, 2));
+        console.log("Wrote completion findings to ./tmp/diag_complete.json");
     } catch (err) {
         console.error(err);
     } finally {

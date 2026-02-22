@@ -386,28 +386,36 @@ export async function waitForResponse(
                 for (const doc of docs) {
                     // Check for active stop buttons / cancel indicators
                     const stopBtn = doc.querySelector('button[aria-label*="Stop"], button[aria-label*="stop"], button[aria-label*="Cancel"]');
-                    if (stopBtn && isVisible(stopBtn)) return true;
+                    if (stopBtn && isVisible(stopBtn)) return 'generating';
 
                     // Check for standard spinner elements
                     const spinner = doc.querySelector('.animate-spin, [class*="loading"], [class*="spinner"]');
-                    if (spinner && isVisible(spinner)) return true;
+                    if (spinner && isVisible(spinner)) return 'generating';
 
                     // Check for Generating or Thinking textual indicators (specifically lower opacity or small elements)
                     const textElements = doc.querySelectorAll('*');
                     for (const el of textElements) {
                         if (!isVisible(el)) continue;
                         const text = (el.textContent || '').trim().toLowerCase();
-                        if (text && text.length < 50 && (text.includes('generating') || text.includes('thinking'))) {
-                            // Ensure it's likely a status element, not part of a large user message
-                            return true;
+                        
+                        if (text.length > 0 && text.length < 40) {
+                            // Match exactly "generating...", "thinking...", "working...", "running...", "waiting..."
+                            const match = text.match(/^(generating|thinking|working|running|waiting)([\.\\n\\s]*)$/i);
+                            if (match) {
+                                const keyword = match[1].toLowerCase();
+                                if (keyword === 'waiting') return 'waiting';
+                                return 'generating'; 
+                            }
                         }
                     }
                 }
-                return false;
+                return 'idle';
             })()
-        `)) as boolean;
+        `)) as string;
 
-        if (!isGenerating) {
+        if (isGenerating === 'waiting') {
+            throw new Error("WAITING_FOR_USER_INPUT");
+        } else if (isGenerating === 'idle') {
             return; // No generating indicator found, return immediately
         }
 
