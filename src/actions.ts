@@ -566,6 +566,18 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
                         ? composerEl.getBoundingClientRect().top
                         : null;
 
+                // Priority 1: Completion messages in notify-user-container
+                let latestNotify = null;
+                const notifyContainers = Array.from(doc.querySelectorAll('.notify-user-container'));
+                if (notifyContainers.length > 0) {
+                    const notify = notifyContainers[notifyContainers.length - 1];
+                    if (isVisible(notify)) {
+                        latestNotify = notify;
+                    }
+                }
+
+                let latestConventional = null;
+
                 const strictSelectors = [
                     '[data-message-author-role="assistant"]',
                     '[data-testid*="assistant"]',
@@ -577,71 +589,97 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
                 for (const sel of strictSelectors) {
                     const strict = Array.from(doc.querySelectorAll(sel)).filter(looksLikeMessageCandidate);
                     if (strict.length > 0) {
-                        const text = extractMessageText(strict[strict.length - 1]);
-                        if (text) return text;
+                        latestConventional = strict[strict.length - 1];
+                        break;
                     }
                 }
 
                 // Fallback 1: message-content / markdown / prose blocks even if no assistant class exists.
-                const contentSelectors = [
-                    '.leading-relaxed.select-text:not(.opacity-70)',
-                    '[data-message-content]',
-                    '[class*="markdown"]',
-                    '[class*="prose"]',
-                    '.prose',
-                    'article'
-                ];
-                const contentCandidates = Array.from(
-                    new Set(
-                        contentSelectors.flatMap((sel) =>
-                            Array.from(doc.querySelectorAll(sel)),
+                if (!latestConventional) {
+                    const contentSelectors = [
+                        '.leading-relaxed.select-text:not(.opacity-70)',
+                        '[data-message-content]',
+                        '[class*="markdown"]',
+                        '[class*="prose"]',
+                        '.prose',
+                        'article'
+                    ];
+                    const contentCandidates = Array.from(
+                        new Set(
+                            contentSelectors.flatMap((sel) =>
+                                Array.from(doc.querySelectorAll(sel)),
+                            ),
                         ),
-                    ),
-                ).filter((el) => looksLikeContentBlock(el, composerTop));
+                    ).filter((el) => looksLikeContentBlock(el, composerTop));
 
-                if (contentCandidates.length > 0) {
-                    const text = extractMessageText(
-                        contentCandidates[contentCandidates.length - 1],
-                    );
-                    if (text) return text;
+                    if (contentCandidates.length > 0) {
+                        latestConventional = contentCandidates[contentCandidates.length - 1];
+                    }
                 }
 
                 // Fallback: broader selectors, but aggressively filtered.
-                const broadCandidates = [
-                    ...Array.from(doc.querySelectorAll('[class*="assistant"]')),
-                    ...Array.from(doc.querySelectorAll('[class*="response"]')),
-                    ...Array.from(doc.querySelectorAll('[class*="message"]')),
-                    ...Array.from(doc.querySelectorAll('article')),
-                ];
+                if (!latestConventional) {
+                    const broadCandidates = [
+                        ...Array.from(doc.querySelectorAll('[class*="assistant"]')),
+                        ...Array.from(doc.querySelectorAll('[class*="response"]')),
+                        ...Array.from(doc.querySelectorAll('[class*="message"]')),
+                        ...Array.from(doc.querySelectorAll('article')),
+                    ];
 
-                const deduped = Array.from(new Set(broadCandidates));
-                const filtered = deduped.filter(looksLikeMessageCandidate);
-                if (filtered.length > 0) {
-                    const text = extractMessageText(filtered[filtered.length - 1]);
-                    if (text) return text;
+                    const deduped = Array.from(new Set(broadCandidates));
+                    const filtered = deduped.filter(looksLikeMessageCandidate);
+                    if (filtered.length > 0) {
+                        latestConventional = filtered[filtered.length - 1];
+                    }
                 }
 
                 // Final fallback: scan generic visible blocks in reverse DOM order.
-                const genericBlocks = Array.from(
-                    doc.querySelectorAll('div, section, article, p, pre, li'),
-                );
-                for (let i = genericBlocks.length - 1; i >= 0; i--) {
-                    const el = genericBlocks[i];
-                    if (!looksLikeContentBlock(el, composerTop)) continue;
-
-                    // Avoid selecting wrappers when a child content block exists with similar text.
-                    const childPreferred = el.querySelector(
-                        '[class*="markdown"], [class*="prose"], .prose, article, p, pre',
+                if (!latestConventional) {
+                    const genericBlocks = Array.from(
+                        doc.querySelectorAll('div, section, article, p, pre, li'),
                     );
-                    if (childPreferred && childPreferred !== el && looksLikeContentBlock(childPreferred, composerTop)) {
-                        const childText = getElementText(childPreferred);
-                        const parentText = getElementText(el);
-                        if (childText && parentText && childText.length >= Math.min(parentText.length, 20)) {
-                            continue;
+                    for (let i = genericBlocks.length - 1; i >= 0; i--) {
+                        const el = genericBlocks[i];
+                        if (!looksLikeContentBlock(el, composerTop)) continue;
+
+                        // Avoid selecting wrappers when a child content block exists with similar text.
+                        const childPreferred = el.querySelector(
+                            '[class*="markdown"], [class*="prose"], .prose, article, p, pre',
+                        );
+                        if (childPreferred && childPreferred !== el && looksLikeContentBlock(childPreferred, composerTop)) {
+                            const childText = getElementText(childPreferred);
+                            const parentText = getElementText(el);
+                            if (childText && parentText && childText.length >= Math.min(parentText.length, 20)) {
+                                continue;
+                            }
                         }
+
+                        latestConventional = el;
+                        break;
+                    }
+                }
+
+                // Resolve which one to use based on DOM order or visual position
+                if (latestNotify && latestConventional) {
+                    const notifyRect = latestNotify.getBoundingClientRect();
+                    const convRect = latestConventional.getBoundingClientRect();
+                    
+                    // compareDocumentPosition: 4 means latestConventional is AFTER latestNotify
+                    let isConventionalNewer = !!(latestNotify.compareDocumentPosition(latestConventional) & Node.DOCUMENT_POSITION_FOLLOWING);
+                    
+                    // Or if conventional is visually lower, it is also newer
+                    if (convRect.top > notifyRect.bottom) {
+                        isConventionalNewer = true;
                     }
 
-                    const text = extractMessageText(el);
+                    const target = isConventionalNewer ? latestConventional : latestNotify;
+                    const text = extractMessageText(target);
+                    if (text) return text;
+                } else if (latestConventional) {
+                    const text = extractMessageText(latestConventional);
+                    if (text) return text;
+                } else if (latestNotify) {
+                    const text = extractMessageText(latestNotify);
                     if (text) return text;
                 }
             }
