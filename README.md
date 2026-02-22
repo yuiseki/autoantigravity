@@ -17,6 +17,11 @@ Antigravity IDE (Google) を Chrome DevTools Protocol (CDP) 経由で遠隔操�
 - 応答完了待機
 - 最新応答の読み取り
 
+## 様子
+
+![8c027a7e37ce267431498195cfd004cd](https://github.com/user-attachments/assets/e9fbeee4-449f-4bd7-aef2-d9aa38624329)
+
+
 ## 仕組み（概要）
 
 - `http://127.0.0.1:9222/json` で CDP ターゲットを発見
