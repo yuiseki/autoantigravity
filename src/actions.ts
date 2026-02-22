@@ -505,6 +505,7 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
 
             function extractMessageText(el) {
                 const preferred = [
+                    '.leading-relaxed.select-text',
                     '[data-message-content]',
                     '[class*="markdown"]',
                     '[class*="prose"]',
@@ -555,6 +556,7 @@ export async function readLastResponse(client: CDPClient): Promise<string> {
 
                 // Fallback 1: message-content / markdown / prose blocks even if no assistant class exists.
                 const contentSelectors = [
+                    '.leading-relaxed.select-text',
                     '[data-message-content]',
                     '[class*="markdown"]',
                     '[class*="prose"]',

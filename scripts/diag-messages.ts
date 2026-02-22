@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import { CDPClient } from "../src/cdp.js";
 
 async function main() {
@@ -13,30 +14,49 @@ async function main() {
         await client.connect(target.webSocketDebuggerUrl);
         const res = await client.evaluate(`
             (() => {
-                const iframes = Array.from(document.querySelectorAll('iframe'));
-                const cascade = iframes.find(f => f.src.includes('cascade-panel.html'));
-                if (!cascade) return "CASCADE_NOT_FOUND";
+                function getAllDocs(win) {
+                    let docs = [win.document];
+                    try {
+                        const iframes = win.document.querySelectorAll('iframe');
+                        for (let i = 0; i < iframes.length; i++) {
+                            try {
+                                if (iframes[i].contentWindow) {
+                                    docs = docs.concat(getAllDocs(iframes[i].contentWindow));
+                                }
+                            } catch (e) {}
+                        }
+                    } catch (e) {}
+                    return docs;
+                }
                 
-                const doc = cascade.contentDocument || cascade.contentWindow.document;
+                const docs = getAllDocs(window);
                 const findings = [];
-                const all = Array.from(doc.querySelectorAll('*'));
-                all.forEach(el => {
-                    const text = (el.innerText || '').trim();
-                    if (text.length > 0) {
-                        findings.push({
-                            tagName: el.tagName,
-                            text: text.substring(0, 500),
-                            fullLength: text.length,
-                            classes: el.className,
-                            dataAuthor: el.getAttribute('data-message-author-role')
-                        });
-                    }
-                });
+                const TARGET = "こんにちは、Antigravityです";
+                
+                for (const doc of docs) {
+                    const all = Array.from(doc.querySelectorAll('*'));
+                    all.forEach(el => {
+                        const text = (el.innerText || '').trim();
+                        if (text.includes(TARGET)) {
+                            findings.push({
+                                tagName: el.tagName,
+                                text: text.substring(0, 500),
+                                fullLength: text.length,
+                                classes: el.className,
+                                dataAuthor: el.getAttribute('data-message-author-role')
+                            });
+                        }
+                    });
+                }
                 return findings;
             })()
         `);
-        fs.writeFileSync('diag_output.json', JSON.stringify(res, null, 2));
-        console.log("Wrote findings to diag_output.json");
+        const tmpDir = path.join(process.cwd(), 'tmp');
+        if (!fs.existsSync(tmpDir)) {
+            fs.mkdirSync(tmpDir, { recursive: true });
+        }
+        fs.writeFileSync(path.join(tmpDir, 'diag_output.json'), JSON.stringify(res, null, 2));
+        console.log("Wrote findings to ./tmp/diag_output.json");
     } catch (err) {
         console.error(err);
     } finally {
