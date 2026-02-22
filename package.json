@@ -1,0 +1,39 @@
+{
+  "name": "@yuiseki/autoantigravity",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "CDP automation for Antigravity",
+  "scripts": {
+    "clean": "node -e \"require('fs').rmSync('dist',{ recursive: true, force: true })\"",
+    "inject": "npx tsx scripts/inject-text.ts",
+    "autoag": "npx tsx src/cli.ts",
+    "lint": "tsc -p tsconfig.lint.json",
+    "build": "npm run clean && tsc -p .",
+    "prepare": "npm run build",
+    "test": "vitest run src/__tests__/actions.test.ts",
+    "test:e2e": "vitest run tests/e2e",
+    "test:e2e:windows": "vitest run tests/e2e/windows/index.test.ts",
+    "test:e2e:macos": "vitest run tests/e2e/macos/index.test.ts",
+    "test:e2e:linux": "vitest run tests/e2e/linux/index.test.ts",
+    "test:all": "vitest run"
+  },
+  "bin": {
+    "autoag": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.0.18"
+  }
+}
