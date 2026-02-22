@@ -376,49 +376,39 @@ export async function waitForResponse(
 ): Promise<void> {
     const pollIntervalMs = 2000;
     const startTime = Date.now();
-    let lastTextLength = -1;
-    let stableCount = 0;
-    const requiredStable = 3; // 3 consecutive stable polls = done
 
     while (Date.now() - startTime < timeoutMs) {
-        const status = (await client.evaluate(`
+        const isGenerating = (await client.evaluate(`
             (function() {
                 ${BROWSER_HELPERS}
 
                 const docs = getTargetDocs();
                 for (const doc of docs) {
-                    // Check for streaming / loading indicators
+                    // Check for active stop buttons / cancel indicators
                     const stopBtn = doc.querySelector('button[aria-label*="Stop"], button[aria-label*="stop"], button[aria-label*="Cancel"]');
-                    if (stopBtn && isVisible(stopBtn)) return { streaming: true, textLength: 0 };
+                    if (stopBtn && isVisible(stopBtn)) return true;
 
-                    // Check for any progress/spinner elements
+                    // Check for standard spinner elements
                     const spinner = doc.querySelector('.animate-spin, [class*="loading"], [class*="spinner"]');
-                    if (spinner && isVisible(spinner)) return { streaming: true, textLength: 0 };
-                }
+                    if (spinner && isVisible(spinner)) return true;
 
-                // Measure response text length for stability check
-                let totalLength = 0;
-                for (const doc of docs) {
-                    const messages = doc.querySelectorAll('[class*="message"], [class*="response"], [data-message-author-role="assistant"]');
-                    messages.forEach(m => { totalLength += (m.textContent || '').length; });
+                    // Check for Generating or Thinking textual indicators (specifically lower opacity or small elements)
+                    const textElements = doc.querySelectorAll('*');
+                    for (const el of textElements) {
+                        if (!isVisible(el)) continue;
+                        const text = (el.textContent || '').trim().toLowerCase();
+                        if (text && text.length < 50 && (text.includes('generating') || text.includes('thinking'))) {
+                            // Ensure it's likely a status element, not part of a large user message
+                            return true;
+                        }
+                    }
                 }
-                return { streaming: false, textLength: totalLength };
+                return false;
             })()
-        `)) as { streaming: boolean; textLength: number };
+        `)) as boolean;
 
-        if (status.streaming) {
-            stableCount = 0;
-            lastTextLength = -1;
-        } else {
-            if (status.textLength === lastTextLength && status.textLength > 0) {
-                stableCount++;
-                if (stableCount >= requiredStable) {
-                    return; // Response is complete
-                }
-            } else {
-                stableCount = 0;
-            }
-            lastTextLength = status.textLength;
+        if (!isGenerating) {
+            return; // No generating indicator found, return immediately
         }
 
         await new Promise((r) => setTimeout(r, pollIntervalMs));
